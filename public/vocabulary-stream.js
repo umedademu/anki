@@ -58,6 +58,7 @@ export function createVocabularyStreamView(panel, { reveal, rate, back, toggle, 
   let wheelTimer = 0;
   let wheelCooldownUntil = 0;
   let tap = null;
+  let previousPaused = false;
 
   panel.addEventListener("click", event => {
     // スワイプの終わりに起きるクリックで、指の下のボタンを押した扱いにしない。
@@ -178,6 +179,9 @@ export function createVocabularyStreamView(panel, { reveal, rate, back, toggle, 
       const motionDuration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 160 : 280;
       const addsNewRow = previousRows.length > 0 && rows[0] !== previousRows[0] && rows[1] === previousRows[0];
       const sameRows = rows.length === previousRows.length && rows.every((row, index) => row === previousRows[index]);
+      // 一時停止から再生に戻した時は、どの操作で戻しても一番上（最新の単語）まで戻す。
+      if (previousPaused && !paused) offset = 0;
+      previousPaused = paused;
       // 最新を見ている時は最新に留まり、過去を見ている時は同じ単語を一番上に残す。
       if (offset > 0) {
         const index = rows.indexOf(topRow);

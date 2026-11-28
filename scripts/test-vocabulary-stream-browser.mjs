@@ -881,9 +881,10 @@ export function createRatingSoundPlayer(){
   await assertStreamPaused(true, "スワイプでは再開しない");
   await rows().first().locator(".vocabulary-stream-word").click();
   await assertStreamPaused(false, "過去を表示中もタップで再生する");
-  assert.deepEqual(await ids(), ["q5", "q4", "q3"], "タップで表示位置を変えない");
+  assert.deepEqual(await ids(), ["q11", "q10", "q9"], "暗記モードでもタップで再生に戻すと一番上（最新の単語）まで戻る");
+  assert.equal(await latest().isVisible(), false);
   await page.mouse.wheel(0, 120); await page.waitForTimeout(100);
-  assert.deepEqual(await ids(), ["q4", "q3", "q2"], "パソコンのホイールでも1つずつ移動する");
+  assert.deepEqual(await ids(), ["q10", "q9", "q8"], "パソコンのホイールでも1つずつ移動する");
   await assertStreamPaused(true, "ホイールで遡り始めた時も一時停止する");
   await latest().click(); await ready("q11");
   assert.deepEqual(await ids(), ["q11", "q10", "q9"], "位置の表示を押すと最新へ戻る");
@@ -909,12 +910,19 @@ export function createRatingSoundPlayer(){
   await assertPlayback(true); await assertStreamPaused(true, "新しい側へのスワイプでも再開しない");
   await rows().first().locator(".vocabulary-stream-word").click(); await assertPlayback(false);
   await assertStreamPaused(false, "タップで聞き流しを再開する");
-  assert.deepEqual(await ids(), ["q4", "q3", "q2"]);
-  await finishSpeech(); await finishSpeech();
-  await page.waitForFunction(() => document.querySelector(".vocabulary-stream-row")?.dataset.streamRow === "2");
-  assert.deepEqual(await ids(), ["q4", "q3", "q2"], "聞き流しの自動送りで見ている過去の行を動かさない");
-  await savedWhen(() => savedSession()?.currentTask?.questionId === "q6");
-  await latest().click(); await ready("q6", "listen-answer");
+  assert.deepEqual(await ids(), ["q5", "q4", "q3"], "タップで再生に戻すと一番上（最新の単語）まで戻る");
+  assert.equal(await latest().isVisible(), false);
+  // 再生ボタンや空白キーなど、ほかの操作で再生に戻しても同じく一番上まで戻る。
+  await swipe(-40); assert.deepEqual(await ids(), ["q4", "q3", "q2"]); await assertPlayback(true);
+  await page.locator("#vocabulary-stream-toggle").click(); await assertPlayback(false);
+  assert.deepEqual(await ids(), ["q5", "q4", "q3"], "再生ボタンでも一番上まで戻る");
+  await swipe(-40); await swipe(-40); assert.deepEqual(await ids(), ["q3", "q2", "q1"]); await assertPlayback(true);
+  await page.evaluate(() => document.activeElement?.blur?.()); await page.keyboard.press(" "); await assertPlayback(false);
+  assert.deepEqual(await ids(), ["q5", "q4", "q3"], "空白キーでも一番上まで戻る");
+  await swipe(-40); await assertPlayback(true);
+  await page.evaluate(() => document.activeElement?.blur?.()); await page.keyboard.press("Enter"); await assertPlayback(false);
+  assert.deepEqual(await ids(), ["q5", "q4", "q3"], "Enterキーでも一番上まで戻る");
+  await finishSpeech(); await finishSpeech(); await ready("q6", "listen-answer");
   assert.deepEqual(await ids(), ["q6", "q5", "q4"]);
 
   // 毎日のメニューでも学習方法を復元し、過去の評価訂正で達成数と内訳を修正する。
@@ -1073,7 +1081,7 @@ export function createRatingSoundPlayer(){
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await writeFile(path.join(screenshotDirectory, "motion-regression.json"), JSON.stringify(motionResults, null, 2));
   assert.equal(speechRequests, 0); assert.deepEqual(errors, []);
-  console.log("英単語3段の画面確認：暗記と聞き流しの2択・独立した3語表示切替・訳の順次表示・最大3行と12評価・過去の評価修正・保存失敗の復元・再読み込み・一手戻り・上下スワイプとホイールによる10個前までの移動と最新へ戻る操作・ボタン以外のタップによる一時停止と再生（暗記・聞き流し）・遡り始めた時の一時停止とスワイプで再開しないこと・同問の再出題・スマートフォン横画面3サイズとパソコン・長い本文の末尾への到達・聞き流しの手動と自動進行と後付け評価と再生状態維持・聞き流しの答え表示ボタン省略と訳前の次へ無効・最新と過去の4評価の鳴動指示・聞き流しの数字キーによる上から2段目の評価と取り消し（遡り中・入力欄・2段目なしを含む）・同じ評価の押し直しによる取り消し・無効操作の無音・毎日のメニューの達成数と内訳訂正・メニュー完了画面からの一手戻りと最後の単語の評価（暗記・聞き流し）・通常と動作軽減設定の途中座標と再描画中の移動継続・実音声なしを確認しました。");
+  console.log("英単語3段の画面確認：暗記と聞き流しの2択・独立した3語表示切替・訳の順次表示・最大3行と12評価・過去の評価修正・保存失敗の復元・再読み込み・一手戻り・上下スワイプとホイールによる10個前までの移動と最新へ戻る操作・ボタン以外のタップによる一時停止と再生（暗記・聞き流し）・遡り始めた時の一時停止とスワイプで再開しないこと・同問の再出題・スマートフォン横画面3サイズとパソコン・長い本文の末尾への到達・聞き流しの手動と自動進行と後付け評価と再生状態維持・聞き流しの答え表示ボタン省略と訳前の次へ無効・最新と過去の4評価の鳴動指示・一時停止から再生に戻した時の一番上への復帰（暗記のタップ・聞き流しのタップと再生ボタンと空白・Enterキー）・聞き流しの数字キーによる上から2段目の評価と取り消し（遡り中・入力欄・2段目なしを含む）・同じ評価の押し直しによる取り消し・無効操作の無音・毎日のメニューの達成数と内訳訂正・メニュー完了画面からの一手戻りと最後の単語の評価（暗記・聞き流し）・通常と動作軽減設定の途中座標と再描画中の移動継続・実音声なしを確認しました。");
   console.log("画面画像：" + screenshotPath);
   console.log("開始画面の画像：" + setupScreenshotPath);
   console.log("聞き流しの画像：" + listeningScreenshotPath);

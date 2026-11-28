@@ -162,6 +162,15 @@ export function createVocabularyStreamView(panel, { reveal, rate, back, toggle, 
   });
 
   const view = {
+    // 画面の上から position 段目（0が最上段）の評価ボタンを、クリックした時と同じように押す。
+    // その段に単語がない時やボタンが押せない時は何もしない。
+    rateVisibleRow(position, rating) {
+      if (!showing()) return false;
+      const button = list.children[position]?.querySelector(`[data-stream-rating="${rating}"]`);
+      if (!button || button.disabled) return false;
+      button.click();
+      return true;
+    },
     render(renderArguments) {
       lastArguments = renderArguments;
       const { rows, currentTask, answerVisible, saving, canGoBack, summary, resolve, interval,

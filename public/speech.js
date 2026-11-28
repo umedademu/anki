@@ -1,4 +1,4 @@
-import { requiredHistoryReadings } from "./reading-rules.js?v=0.444";
+import { requiredHistoryReadings } from "./reading-rules.js?v=0.445";
 import {
   defaultSpeechSettings,
   getVoiceId,

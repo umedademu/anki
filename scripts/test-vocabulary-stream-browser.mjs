@@ -1010,6 +1010,61 @@ export function createRatingSoundPlayer(){
     assert.equal(routine().items[0].completedCount, 8); assert.equal(progress().q7.lastRating, "easy");
     assert.equal(routine().items[0].ratingCounts.easy, 1); assert.equal(routine().items[0].ratingCounts.hard, 1);
   }
+  // パソコンの聞き流しの3語表示では、数字キーの1〜4で上から2段目の単語のボタンを押し、同じキーで取り消す。
+  reset(); await page.setViewportSize({ width: 1280, height: 800 }); await start(8, "listen-answer");
+  async function pressRating(key) {
+    await page.evaluate(() => document.activeElement?.blur?.());
+    const before = await page.evaluate(() => window.__streamRatingSounds.length);
+    await page.keyboard.press(key);
+    return page.evaluate(before => window.__streamRatingSounds.slice(before), before);
+  }
+  async function pressedRatings(index) {
+    if (index > 0) await page.waitForFunction(index => [...document.querySelectorAll(".vocabulary-stream-row")[index].querySelectorAll("[data-stream-rating]")]
+      .every(button => !button.disabled), index);
+    return rows().nth(index).locator("[data-stream-rating]").evaluateAll(buttons =>
+      buttons.filter(button => button.getAttribute("aria-pressed") === "true").map(button => button.dataset.streamRating));
+  }
+  await listeningNext();
+  assert.deepEqual(await pressRating("3"), [], "2段目に単語がない時は数字キーで何もしない");
+  await page.waitForTimeout(80);
+  assert.equal(progress().q0, undefined, "最上段の単語を数字キーで評価しない"); assert.deepEqual(await ids(), ["q0"]);
+  assert.deepEqual(await pressedRatings(0), []);
+  await listeningNext("q1"); await savedWhen(() => activities.size === 1);
+  assert.deepEqual(await pressRating("4"), ["easy"], "4キーは2段目の「簡単」をクリックした時と同じ");
+  await savedWhen(() => progress().q0?.lastRating === "easy");
+  assert.deepEqual(await pressedRatings(1), ["easy"]); assert.deepEqual(await pressedRatings(0), []);
+  assert.deepEqual(await ids(), ["q1", "q0"], "数字キーの評価で現在の単語を進めない"); await assertHiddenMeaning(current());
+  assert.deepEqual(await pressRating("4"), ["easy"], "同じキーの押し直しはボタンの押し直しと同じ");
+  await savedWhen(() => progress().q0 === undefined);
+  assert.deepEqual(await pressedRatings(1), [], "同じキーの押し直しで評価を取り消す");
+  for (const [key, rating] of [["1", "again"], ["2", "hard"], ["3", "good"]]) {
+    assert.deepEqual(await pressRating(key), [rating]);
+    await savedWhen(() => progress().q0?.lastRating === rating);
+    assert.deepEqual(await pressedRatings(1), [rating], `${key}キーは2段目の評価`);
+  }
+  assert.equal(progress().q0.attempts, 1);
+  // 文字入力欄に入力している間は数字キーで評価しない。
+  await page.evaluate(() => { const input = document.createElement("input"); input.id = "stream-key-test-input"; document.body.append(input); input.focus(); });
+  await page.keyboard.press("1"); await page.waitForTimeout(80);
+  assert.equal(progress().q0.lastRating, "good", "入力欄では数字キーで評価しない");
+  assert.equal(await page.locator("#stream-key-test-input").inputValue(), "1");
+  await page.evaluate(() => document.querySelector("#stream-key-test-input").remove());
+  // 過去へ遡って表示している時も、画面の上から2段目の単語を評価する。
+  await listeningNext(); await listeningNext("q2"); await listeningNext(); await listeningNext("q3");
+  assert.deepEqual(await ids(), ["q3", "q2", "q1"]);
+  const box = await page.locator(".vocabulary-stream-list").boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.wheel(0, 60);
+  await page.waitForFunction(() => !document.querySelector("#vocabulary-stream-latest").hidden);
+  assert.deepEqual(await ids(), ["q2", "q1", "q0"]);
+  assert.deepEqual(await pressRating("2"), ["hard"]);
+  await savedWhen(() => progress().q1?.lastRating === "hard");
+  assert.deepEqual(await pressedRatings(1), ["hard"], "遡り中も上から2段目の単語を評価する");
+  assert.equal(progress().q0.lastRating, "good"); assert.equal(progress().q2, undefined);
+  // 暗記モードの3語表示では、これまでどおり答えを出した最上段の単語を数字キーで評価する。
+  reset(); await start(8); await reveal();
+  assert.deepEqual(await pressRating("3"), ["good"]); await ready("q1");
+  await savedWhen(() => progress().q0?.lastRating === "good");
+  await page.setViewportSize({ width: 812, height: 375 });
   // 中間位置を測り、完了を待つだけでは見逃す「コマ送り」への逆戻りを検知する。
   const motionResults = [];
   for (const reducedMotion of ["no-preference", "reduce"]) for (const mode of ["memorize", "listen-answer"]) {
@@ -1018,7 +1073,7 @@ export function createRatingSoundPlayer(){
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await writeFile(path.join(screenshotDirectory, "motion-regression.json"), JSON.stringify(motionResults, null, 2));
   assert.equal(speechRequests, 0); assert.deepEqual(errors, []);
-  console.log("英単語3段の画面確認：暗記と聞き流しの2択・独立した3語表示切替・訳の順次表示・最大3行と12評価・過去の評価修正・保存失敗の復元・再読み込み・一手戻り・上下スワイプとホイールによる10個前までの移動と最新へ戻る操作・ボタン以外のタップによる一時停止と再生（暗記・聞き流し）・遡り始めた時の一時停止とスワイプで再開しないこと・同問の再出題・スマートフォン横画面3サイズとパソコン・長い本文の末尾への到達・聞き流しの手動と自動進行と後付け評価と再生状態維持・聞き流しの答え表示ボタン省略と訳前の次へ無効・最新と過去の4評価の鳴動指示・同じ評価の押し直しによる取り消し・無効操作の無音・毎日のメニューの達成数と内訳訂正・メニュー完了画面からの一手戻りと最後の単語の評価（暗記・聞き流し）・通常と動作軽減設定の途中座標と再描画中の移動継続・実音声なしを確認しました。");
+  console.log("英単語3段の画面確認：暗記と聞き流しの2択・独立した3語表示切替・訳の順次表示・最大3行と12評価・過去の評価修正・保存失敗の復元・再読み込み・一手戻り・上下スワイプとホイールによる10個前までの移動と最新へ戻る操作・ボタン以外のタップによる一時停止と再生（暗記・聞き流し）・遡り始めた時の一時停止とスワイプで再開しないこと・同問の再出題・スマートフォン横画面3サイズとパソコン・長い本文の末尾への到達・聞き流しの手動と自動進行と後付け評価と再生状態維持・聞き流しの答え表示ボタン省略と訳前の次へ無効・最新と過去の4評価の鳴動指示・聞き流しの数字キーによる上から2段目の評価と取り消し（遡り中・入力欄・2段目なしを含む）・同じ評価の押し直しによる取り消し・無効操作の無音・毎日のメニューの達成数と内訳訂正・メニュー完了画面からの一手戻りと最後の単語の評価（暗記・聞き流し）・通常と動作軽減設定の途中座標と再描画中の移動継続・実音声なしを確認しました。");
   console.log("画面画像：" + screenshotPath);
   console.log("開始画面の画像：" + setupScreenshotPath);
   console.log("聞き流しの画像：" + listeningScreenshotPath);
